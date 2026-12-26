@@ -86,7 +86,7 @@ test('save dialog: tag tree, filter while typing, selection rules', async () => 
   await page.close();
 });
 
-test('options: URL field prefilled with https://, http refused, login flow starts', async () => {
+test('options: https:// is fixed in front of the URL, login flow starts', async () => {
   const page = await openPage('options.html', 'de', {});
   let loginUrl = null;
   await page.route('**/api/capabilities', nextcloudOnly);
@@ -95,20 +95,12 @@ test('options: URL field prefilled with https://, http refused, login flow start
     r.fulfill({ json: { login: 'https://cloud.example.com/login/v2/flow/x', poll: { token: 'tok', endpoint: 'https://cloud.example.com/login/v2/poll' } } });
   });
   await page.goto(fileUrl('options.html'));
-  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'https://');
-  assert.equal(await page.textContent('#statusText'), de('options_welcomeStandalone'));
+  await page.waitForFunction(t => document.getElementById('statusText').textContent === t, de('options_welcomeStandalone'));
+  assert.equal(await page.textContent('.url-input span'), 'https://');
 
-  await page.click('#nextcloudUrl');
-  await page.waitForTimeout(50);
-  assert.equal(await page.$eval('#nextcloudUrl', e => e.selectionStart), 'https://'.length);
-  await page.keyboard.insertText('https://cloud.example.com/');
-  assert.equal(await page.inputValue('#nextcloudUrl'), 'https://cloud.example.com/');
-
-  await page.fill('#nextcloudUrl', 'http://cloud.example.com');
-  await page.click('#loginFlowBtn');
-  assert.equal(await page.textContent('#statusText'), de('options_httpBlocked'));
-
-  await page.fill('#nextcloudUrl', 'cloud.example.com/');
+  // A pasted scheme is dropped: https:// already stands in front of the field.
+  await page.fill('#nextcloudUrl', 'http://cloud.example.com/');
+  assert.equal(await page.inputValue('#nextcloudUrl'), 'cloud.example.com/');
   await page.click('#loginFlowBtn');
   await page.waitForFunction(() => window.__sent.length > 0);
   assert.equal(loginUrl, 'https://cloud.example.com/index.php/login/v2');
@@ -133,7 +125,7 @@ test('options: the server type is detected, nothing to choose', async () => {
     return r.fulfill({ status: 404, body: '' });
   });
   await page.goto(fileUrl('options.html'));
-  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'https://');
+  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === '');
   assert.equal(await page.$$eval('input[type="radio"]', e => e.length), 0);
 
   await page.fill('#nextcloudUrl', 'srv.example.com/merlin/');
@@ -149,7 +141,7 @@ test('options: an address without a Merlin server is reported', async () => {
   const page = await openPage('options.html', 'en', {});
   await page.route('https://www.example.com/**', r => r.fulfill({ status: 404, body: '' }));
   await page.goto(fileUrl('options.html'));
-  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'https://');
+  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === '');
   await page.fill('#nextcloudUrl', 'www.example.com');
   await page.click('#loginFlowBtn');
   await page.waitForFunction(t => document.getElementById('statusText').textContent === t, en('options_noMerlinServer'));
@@ -162,7 +154,7 @@ test('options: login response with a poll endpoint on another origin is rejected
   await page.route('**/api/capabilities', nextcloudOnly);
   await page.route('**/login/v2', r => r.fulfill({ json: { login: 'https://evil.example/x', poll: { token: 't', endpoint: 'https://evil.example/poll' } } }));
   await page.goto(fileUrl('options.html'));
-  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'https://');
+  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === '');
   await page.fill('#nextcloudUrl', 'https://cloud.example.com');
   await page.click('#loginFlowBtn');
   await page.waitForFunction(t => document.getElementById('statusText').textContent === t, en('options_loginInvalidResponse'));
@@ -174,7 +166,7 @@ test('options: logged in shows only the red log out button', async () => {
   const creds = await encryptedCredentials({ nextcloudUrl: 'https://cloud.example.com', username: 'u', appPassword: 'p', backendKind: 'nextcloud' });
   const page = await openPage('options.html', 'en', creds);
   await page.goto(fileUrl('options.html'));
-  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'https://cloud.example.com');
+  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'cloud.example.com');
   const label = () => page.textContent('#loginFlowBtn span');
   assert.equal(await label(), en('options_logoutButtonShort'));
   assert.equal(await page.$$eval('button', e => e.length), 1);

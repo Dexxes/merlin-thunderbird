@@ -7,6 +7,8 @@ All notable changes to Merlin for Thunderbird are documented here. Format based 
 ## [Unreleased]
 
 ### Changed
+- "https://" stands fixed in front of the URL field; only the address is typed.
+  Plain http:// can no longer be entered, not even for localhost.
 - Settings: no more choice between Nextcloud and standalone server. The add-on
   asks the server which of the two it is. An address copied from a logged-in
   Nextcloud (e.g. `…/apps/files`) is shortened to the server URL. Needs a
