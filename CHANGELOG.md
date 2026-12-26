@@ -4,7 +4,7 @@ All notable changes to Merlin for Thunderbird are documented here. Format based 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning based on
 [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.3.1] - 2026-12-26
 
 ### Added
 - Reminders have "Open" and "Dismiss" in a small window that opens with the notification. "Dismiss", like opening the article,
@@ -16,8 +16,6 @@ All notable changes to Merlin for Thunderbird are documented here. Format based 
   while Thunderbird runs and show up as notifications; a click opens the article
   in the Merlin web app. The quick-choice times are set in the options. Needs
   merlin-nextcloud 1.1.4 or the matching standalone server.
-
-## [1.3.1] - 2026-12-26
 
 ### Changed
 - "https://" stands fixed in front of the URL field; only the address is typed.
