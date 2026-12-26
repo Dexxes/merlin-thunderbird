@@ -501,6 +501,9 @@
   "reminders_custom": {
     "message": "Eigener Zeitpunkt"
   },
+  "reminders_dismiss": {
+    "message": "Ignorieren"
+  },
   "reminders_label": {
     "message": "Erinnern"
   },
@@ -512,6 +515,9 @@
   },
   "reminders_off": {
     "message": "Aus"
+  },
+  "reminders_open": {
+    "message": "Öffnen"
   },
   "reminders_saveFailed": {
     "message": "Der Artikel ist gespeichert, die Erinnerung konnte aber nicht angelegt werden."

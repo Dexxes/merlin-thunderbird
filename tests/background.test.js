@@ -52,7 +52,7 @@ function loadBackground({ mails = {} } = {}) {
       sync: { remove: async () => {} },
     },
     runtime: {
-      id: 'me', getURL: p => `moz-extension://x/${p}`,
+      id: 'me', getURL: p => `moz-extension://x/${p}`, getBrowserInfo: async () => ({ name: 'Thunderbird' }),
       onMessage: ev.msg, onInstalled: ev.installed, onStartup: ev.startup,
       openOptionsPage: async () => { env.notes.push(['openOptions']); },
     },
@@ -312,4 +312,20 @@ test('the article stays saved when only the reminder fails', async () => {
   await env.run(`saveToMerlin({ nextcloudUrl: 'https://cloud.example.com', username: 'u', appPassword: 'p',
     backendKind: 'nextcloud', url: 'https://ex.org/a', remindAt: ${Date.now() + 3_600_000} })`);
   assert.equal(env.lastNote()[1], msg('reminders_saveFailed'));
+});
+
+test('a due reminder opens a window whose Dismiss removes it on the server', async () => {
+  const past = Math.floor(Date.now() / 1000) - 60;
+  env.store._merlinReminders = { 2: { articleId: 2, title: 'Due', remindAt: past } };
+  env.fetchImpl = async (u) => new Response(JSON.stringify(String(u).endsWith('/api/reminders')
+    ? { reminders: [{ articleId: 2, title: 'Due', remindAt: past }] } : {}));
+  await env.run('syncReminders()');
+  assert.equal(env.windows.at(-1).url, `moz-extension://x/reminder.html?id=2&at=${past}`);
+  assert.equal(env.windows.at(-1).allowScriptsToClose, true);
+
+  await env.ev.msg.fire({ type: 'merlin:reminderAction', action: 'dismiss', articleId: 2, remindAt: past }, { id: 'me' });
+  await tick();
+  const sent = env.fetches.find(([, o]) => o?.method === 'DELETE');
+  assert.ok(sent[0].endsWith(`/api/articles/2/reminder?remindAt=${past}`));
+  assert.deepEqual(env.store._merlinRemindersNotified, {});
 });
