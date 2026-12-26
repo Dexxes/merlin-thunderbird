@@ -24,6 +24,11 @@ async function openPage(file, lang, store) {
   return page;
 }
 
+// A Nextcloud answers below /index.php/apps/merlin only.
+const nextcloudOnly = r => (r.request().url().includes('/index.php/apps/merlin/')
+  ? r.fulfill({ json: { backend: 'nextcloud' } })
+  : r.fulfill({ status: 404, body: '' }));
+
 const TAGS = [
   { id: 1, name: 'Technik', parentId: null }, { id: 2, name: 'Linux', parentId: 1 },
   { id: 3, name: 'Kernel', parentId: 2 }, { id: 4, name: 'News', parentId: null },
@@ -81,28 +86,21 @@ test('save dialog: tag tree, filter while typing, selection rules', async () => 
   await page.close();
 });
 
-test('options: URL field prefilled with https://, http refused, login flow starts', async () => {
+test('options: https:// is fixed in front of the URL, login flow starts', async () => {
   const page = await openPage('options.html', 'de', {});
   let loginUrl = null;
+  await page.route('**/api/capabilities', nextcloudOnly);
   await page.route('**/login/v2', r => {
     loginUrl = r.request().url();
     r.fulfill({ json: { login: 'https://cloud.example.com/login/v2/flow/x', poll: { token: 'tok', endpoint: 'https://cloud.example.com/login/v2/poll' } } });
   });
   await page.goto(fileUrl('options.html'));
-  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'https://');
-  assert.equal(await page.textContent('#statusText'), de('options_welcome'));
+  await page.waitForFunction(t => document.getElementById('statusText').textContent === t, de('options_welcomeStandalone'));
+  assert.equal(await page.textContent('.url-input span'), 'https://');
 
-  await page.click('#nextcloudUrl');
-  await page.waitForTimeout(50);
-  assert.equal(await page.$eval('#nextcloudUrl', e => e.selectionStart), 'https://'.length);
-  await page.keyboard.insertText('https://cloud.example.com/');
-  assert.equal(await page.inputValue('#nextcloudUrl'), 'https://cloud.example.com/');
-
-  await page.fill('#nextcloudUrl', 'http://cloud.example.com');
-  await page.click('#loginFlowBtn');
-  assert.equal(await page.textContent('#statusText'), de('options_httpBlocked'));
-
-  await page.fill('#nextcloudUrl', 'cloud.example.com/');
+  // A pasted scheme is dropped: https:// already stands in front of the field.
+  await page.fill('#nextcloudUrl', 'http://cloud.example.com/');
+  assert.equal(await page.inputValue('#nextcloudUrl'), 'cloud.example.com/');
   await page.click('#loginFlowBtn');
   await page.waitForFunction(() => window.__sent.length > 0);
   assert.equal(loginUrl, 'https://cloud.example.com/index.php/login/v2');
@@ -114,24 +112,49 @@ test('options: URL field prefilled with https://, http refused, login flow start
   await page.close();
 });
 
-test('options: standalone wording and localized labels', async () => {
+test('options: the server type is detected, nothing to choose', async () => {
   const page = await openPage('options.html', 'en', {});
+  let loginUrl = null;
+  await page.route('https://srv.example.com/**', r => {
+    const { pathname } = new URL(r.request().url());
+    if (pathname === '/merlin/api/capabilities') return r.fulfill({ json: { backend: 'standalone' } });
+    if (pathname === '/merlin/login/v2') {
+      loginUrl = r.request().url();
+      return r.fulfill({ json: { login: 'https://srv.example.com/x', poll: { token: 't', endpoint: 'https://srv.example.com/merlin/login/v2/poll' } } });
+    }
+    return r.fulfill({ status: 404, body: '' });
+  });
   await page.goto(fileUrl('options.html'));
-  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'https://');
-  await page.check('#backendKindStandalone');
-  assert.equal((await page.textContent('#loginFlowBtn span')).trim(), en('options_loginButtonStandalone'));
-  assert.equal(await page.textContent('#statusText'), en('options_welcomeStandalone'));
-  assert.equal(await page.textContent('[data-i18n="options_backendStandalone"]'), en('options_backendStandalone'));
-  assert.equal(await page.textContent('.source-link'), en('options_sourceCodeLink'));
+  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === '');
+  assert.equal(await page.$$eval('input[type="radio"]', e => e.length), 0);
+
+  await page.fill('#nextcloudUrl', 'srv.example.com/merlin/');
+  await page.press('#nextcloudUrl', 'Enter');
+  await page.waitForFunction(() => window.__sent.length > 0);
+  assert.equal(loginUrl, 'https://srv.example.com/merlin/login/v2');
+  assert.equal(await page.evaluate(() => window.__sent[0].backendKind), 'standalone');
   page.assertNoErrors();
+  await page.close();
+});
+
+test('options: an address without a Merlin server is reported', async () => {
+  const page = await openPage('options.html', 'en', {});
+  await page.route('https://www.example.com/**', r => r.fulfill({ status: 404, body: '' }));
+  await page.goto(fileUrl('options.html'));
+  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === '');
+  await page.fill('#nextcloudUrl', 'www.example.com');
+  await page.click('#loginFlowBtn');
+  await page.waitForFunction(t => document.getElementById('statusText').textContent === t, en('options_noMerlinServer'));
+  assert.equal(await page.evaluate(() => window.__sent.length), 0);
   await page.close();
 });
 
 test('options: login response with a poll endpoint on another origin is rejected', async () => {
   const page = await openPage('options.html', 'en', {});
+  await page.route('**/api/capabilities', nextcloudOnly);
   await page.route('**/login/v2', r => r.fulfill({ json: { login: 'https://evil.example/x', poll: { token: 't', endpoint: 'https://evil.example/poll' } } }));
   await page.goto(fileUrl('options.html'));
-  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'https://');
+  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === '');
   await page.fill('#nextcloudUrl', 'https://cloud.example.com');
   await page.click('#loginFlowBtn');
   await page.waitForFunction(t => document.getElementById('statusText').textContent === t, en('options_loginInvalidResponse'));
@@ -139,23 +162,21 @@ test('options: login response with a poll endpoint on another origin is rejected
   await page.close();
 });
 
-test('options: connection test only uses the stored URL', async () => {
+test('options: logged in shows only the red log out button', async () => {
   const creds = await encryptedCredentials({ nextcloudUrl: 'https://cloud.example.com', username: 'u', appPassword: 'p', backendKind: 'nextcloud' });
   const page = await openPage('options.html', 'en', creds);
-  const requests = [];
-  await page.route(/^https:\/\//, r => { requests.push(r.request().url()); r.fulfill({ json: {} }); });
   await page.goto(fileUrl('options.html'));
-  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'https://cloud.example.com');
+  await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'cloud.example.com');
+  const label = () => page.textContent('#loginFlowBtn span');
+  assert.equal(await label(), en('options_logoutButtonShort'));
+  assert.equal(await page.$$eval('button', e => e.length), 1);
+  assert.equal(await page.$eval('#nextcloudUrl', e => e.readOnly), true);
 
-  await page.click('#testBtn');
-  await page.waitForFunction(t => document.getElementById('statusText').textContent === t, en('options_testSuccess'));
-  assert.deepEqual(requests, ['https://cloud.example.com/index.php/apps/merlin/api/v1/get']);
-
-  // Another URL typed in: the app password must not go there.
-  await page.fill('#nextcloudUrl', 'https://other.example.com');
-  await page.click('#testBtn');
-  assert.equal(await page.textContent('#statusText'), en('options_urlChangedLoginAgain'));
-  assert.equal(requests.length, 1);
+  await page.click('#loginFlowBtn');
+  await page.waitForFunction(t => document.getElementById('statusText').textContent === t, en('options_loggedOutWelcomeStandalone'));
+  assert.equal(await label(), en('options_loginButtonStandalone'));
+  assert.equal(await page.$eval('#nextcloudUrl', e => e.readOnly), false);
+  assert.equal(await page.evaluate(async () => (await browser.storage.local.get('credEnc')).credEnc), undefined);
   page.assertNoErrors();
   await page.close();
 });
