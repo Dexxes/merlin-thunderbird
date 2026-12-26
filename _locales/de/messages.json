@@ -5,11 +5,17 @@
   "command_saveMail": {
     "message": "Angezeigte oder markierte Mail an Merlin senden"
   },
+  "contextMenu_save": {
+    "message": "Speichern"
+  },
   "contextMenu_saveLink": {
     "message": "Link speichern"
   },
+  "contextMenu_saveLinkAndRemind": {
+    "message": "Link speichern und erinnern…"
+  },
   "contextMenu_saveLinkWithTags": {
-    "message": "Link mit Tags speichern…"
+    "message": "Link mit Tags/Erinnerung speichern…"
   },
   "contextMenu_saveMail": {
     "message": "Mail an Merlin senden"
@@ -18,16 +24,22 @@
     "message": "Mailinhalt an Merlin senden"
   },
   "contextMenu_saveMailContentWithTags": {
-    "message": "Mailinhalt mit Tags speichern…"
+    "message": "Mailinhalt mit Tags/Erinnerung speichern…"
   },
   "contextMenu_saveMailWithTags": {
-    "message": "Mail mit Tags speichern…"
+    "message": "Mail mit Tags/Erinnerung speichern…"
   },
   "contextMenu_savePage": {
     "message": "Seite in Merlin speichern"
   },
+  "contextMenu_savePageAndRemind": {
+    "message": "Seite speichern und erinnern…"
+  },
   "contextMenu_savePageWithTags": {
-    "message": "Seite mit Tags speichern…"
+    "message": "Seite mit Tags/Erinnerung speichern…"
+  },
+  "contextMenu_saveWithOptions": {
+    "message": "+ Tags/Erinnerung speichern"
   },
   "contextMenu_sendLink": {
     "message": "Link an Merlin senden"
@@ -37,6 +49,9 @@
   },
   "extName": {
     "message": "Merlin"
+  },
+  "extNameChromium": {
+    "message": "Merlin Leseliste"
   },
   "flyout_addedToReadingList": {
     "message": "Zur Leseliste hinzugefügt."
@@ -477,6 +492,62 @@
   },
   "passphrase_wrongPassphrase": {
     "message": "Falsche Passphrase oder die synchronisierten Daten sind beschädigt."
+  },
+  "reminders_addedWithReminder": {
+    "message": "Erinnerung: $date$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "reminders_custom": {
+    "message": "Eigener Zeitpunkt"
+  },
+  "reminders_dismiss": {
+    "message": "Ignorieren"
+  },
+  "reminders_label": {
+    "message": "Erinnern"
+  },
+  "reminders_nextWeek": {
+    "message": "Nächste Woche"
+  },
+  "reminders_notificationMessage": {
+    "message": "Du hast mich gebeten, dich hieran zu erinnern:"
+  },
+  "reminders_off": {
+    "message": "Aus"
+  },
+  "reminders_open": {
+    "message": "Öffnen"
+  },
+  "reminders_saveFailed": {
+    "message": "Der Artikel ist gespeichert, die Erinnerung konnte aber nicht angelegt werden."
+  },
+  "reminders_settingsFooter": {
+    "message": "Uhrzeiten der Schnellauswahl. Sie gelten auf allen deinen Geräten."
+  },
+  "reminders_settingsSaveFailed": {
+    "message": "Die Uhrzeit konnte nicht gespeichert werden."
+  },
+  "reminders_settingsTitle": {
+    "message": "Erinnerungen"
+  },
+  "reminders_syncHint": {
+    "message": "Bis dahin sind es weniger als 30 Minuten. Andere Geräte gleichen vielleicht nicht rechtzeitig ab und erinnern dann nicht."
+  },
+  "reminders_tomorrow": {
+    "message": "Morgen"
+  },
+  "reminders_tonight": {
+    "message": "Heute Abend"
+  },
+  "reminders_unsupported": {
+    "message": "Dein Merlin-Server unterstützt noch keine Erinnerungen."
+  },
+  "reminders_weekend": {
+    "message": "Wochenende"
   },
   "saveDialog_authFailed": {
     "message": "Anmeldung fehlgeschlagen — bitte erneut einloggen"

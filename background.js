@@ -37,9 +37,9 @@ const TAGS_TIMEOUT_MS = 10_000;
 const PENDING_SAVE_PREFIX = '_merlinPendingSave_';
 const LOGIN_POLL_ALARM    = 'merlin-login-poll';
 
-// Size of the "save with tags" window: tall enough for the tag tree and the
-// buttons below Thunderbird's window title bar.
-const SAVE_DIALOG_SIZE = { width: 460, height: 640 };
+// Size of the "save with tags" window: tall enough for the tag tree, the
+// reminder row and the buttons below Thunderbird's window title bar.
+const SAVE_DIALOG_SIZE = { width: 460, height: 740 };
 
 // ─── Migration: old storage layouts → encrypted storage.local ────────────────
 //
@@ -218,6 +218,7 @@ async function _lfFinish({ creds, serverUrl, backendKind, error }) {
     backendKind,
   });
   await resetAuthFailures();
+  syncReminders();
 
   // Close the login tab
   if (loginTabId != null) browser.tabs.remove(loginTabId).catch(() => {});
@@ -234,6 +235,8 @@ async function _lfFinish({ creds, serverUrl, backendKind, error }) {
   // Return to the settings: focuses an open options page or opens a new one.
   browser.runtime.openOptionsPage().catch(() => {});
 }
+
+registerReminderListeners();
 
 // ─── Message handler ──────────────────────────────────────────────────────────
 
@@ -252,7 +255,7 @@ browser.runtime.onMessage.addListener((msg, sender) => {
     return Promise.resolve({ ok: true });
   }
   if (msg.type === 'merlin:saveWithTags') {
-    handleSaveWithTags(msg.saveId, msg.tags ?? []);
+    handleSaveWithTags(msg.saveId, msg.tags ?? [], msg.remindAt ?? null);
     return Promise.resolve({ ok: true });
   }
   if (msg.type === 'merlin:cancelSave') {
@@ -300,7 +303,7 @@ browser.runtime.onStartup.addListener(() => {
 
 // ─── Save with tags (called from the save dialog) ─────────────────────────────
 
-async function handleSaveWithTags(saveId, tags) {
+async function handleSaveWithTags(saveId, tags, remindAt) {
   // Take the entry first, then close the window — otherwise windows.onRemoved
   // could clean it up before we read it.
   const pending = await takePendingSave(saveId);
@@ -319,7 +322,7 @@ async function handleSaveWithTags(saveId, tags) {
     for (const id of pending.messageIds ?? []) {
       try { headers.push(await browser.messages.get(id)); } catch { /* message gone */ }
     }
-    await saveMails(creds, headers, tags);
+    await saveMails(creds, headers, tags, remindAt);
     return;
   }
 
@@ -329,7 +332,7 @@ async function handleSaveWithTags(saveId, tags) {
   let html = null;
   if (isPage && tabId != null) html = await captureTabHtml(tabId);
 
-  await saveToMerlin({ ...creds, url, tags, html });
+  await saveToMerlin({ ...creds, url, tags, html, remindAt });
 }
 
 // ─── HTML capture for page saves ──────────────────────────────────────────────
@@ -688,7 +691,7 @@ async function startMailSave(headers, withTags, tab) {
 // Saves each email as its own article. One email gets the usual detailed
 // notification; several get one summary at the end. A fatal error (login
 // rejected, server unreachable) stops the batch.
-async function saveMails(creds, headers, tags) {
+async function saveMails(creds, headers, tags, remindAt = null) {
   if (!headers.length) {
     await notify('error', t('flyout_noMailSelected'));
     return;
@@ -697,26 +700,31 @@ async function saveMails(creds, headers, tags) {
   if (headers.length === 1) {
     const payload = await buildMailPayload(headers[0]);
     if (!payload) { await notify('error', t('flyout_mailReadFailed')); return; }
-    await saveToMerlin({ ...creds, ...payload, tags });
+    await saveToMerlin({ ...creds, ...payload, tags, remindAt });
     return;
   }
 
   let saved = 0;
+  let reminderFailed = false;
   let lastError = null;
   for (const header of headers) {
     const payload = await buildMailPayload(header);
     if (!payload) { lastError = { message: t('flyout_mailReadFailed') }; continue; }
-    const result = await postArticle({ ...creds, ...payload, tags });
+    const result = await postArticle({ ...creds, ...payload, tags, remindAt });
     if (result.ok) {
       saved++;
+      reminderFailed ||= Boolean(result.reminderFailed);
       continue;
     }
     lastError = result;
     if (result.fatal) break;
   }
 
-  if (saved === headers.length) {
-    await notify('success', t('flyout_mailsSaved', [String(saved)]));
+  if (saved === headers.length && reminderFailed) {
+    await notify('error', t('reminders_saveFailed'));
+  } else if (saved === headers.length) {
+    const message = t('flyout_mailsSaved', [String(saved)]);
+    await notify('success', remindAt ? withReminderText(message, remindAt) : message);
   } else if (saved > 0) {
     await notify('error', t('flyout_mailsSavedPartial', [String(saved), String(headers.length)]));
   } else if (lastError && !lastError.silent) {
@@ -852,7 +860,7 @@ async function resolveTagIdsStandalone(nextcloudUrl, authHeader, tagNames) {
 // further article (stop a batch), `silent` that the user was already told.
 // `kind` only picks the wording of the success message: 'mail' → "Email
 // saved", anything else → "URL saved".
-async function postArticle({ nextcloudUrl, username, appPassword, backendKind, url, tags = [], html = null, title = null, author = null, kind = 'url' }) {
+async function postArticle({ nextcloudUrl, username, appPassword, backendKind, url, tags = [], html = null, title = null, author = null, kind = 'url', remindAt = null }) {
   if (!isAllowedServerUrl(nextcloudUrl)) {
     return { ok: false, fatal: true, message: t('flyout_httpBlocked') };
   }
@@ -916,25 +924,59 @@ async function postArticle({ nextcloudUrl, username, appPassword, backendKind, u
 
   await resetAuthFailures();
 
+  const result = { ok: true, message: savedMessage(kind, tags, failedTags) };
+  if (remindAt) {
+    // The article stays saved even if the reminder fails.
+    const article = await savedArticle(response, backendKind);
+    const creds = { nextcloudUrl, username, appPassword, backendKind };
+    if (article && await setReminder(creds, article.id, remindAt, { title: article.title || title || '', url })) {
+      result.message = withReminderText(result.message, remindAt);
+    } else {
+      result.message = t('reminders_saveFailed');
+      result.reminderFailed = true;
+    }
+  }
+  return result;
+}
+
+function savedMessage(kind, tags, failedTags) {
   // Confirm as soon as the server returns 2xx — content extraction runs
   // asynchronously on the server; no need to wait for it here.
   const isMail = kind === 'mail';
   if (failedTags.length > 0) {
     const key = isMail ? 'flyout_mailSavedTagsFailed' : 'flyout_urlSavedTagsFailed';
-    return { ok: true, message: t(key, [failedTags.join(', ')]) };
+    return t(key, [failedTags.join(', ')]);
   }
   if (tags && tags.length > 0) {
     const key = isMail ? 'flyout_mailSavedWithTags' : 'flyout_urlSavedWithTags';
-    return { ok: true, message: t(key, [tags.join(', ')]) };
+    return t(key, [tags.join(', ')]);
   }
-  return { ok: true, message: t(isMail ? 'flyout_mailSaved' : 'flyout_urlSaved') };
+  return t(isMail ? 'flyout_mailSaved' : 'flyout_urlSaved');
+}
+
+function withReminderText(message, remindAt) {
+  const when = new Date(remindAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  return `${message} ${t('reminders_addedWithReminder', [when])}`;
+}
+
+// ID and title of the article a save created: /api/articles answers with the
+// article itself, /api/v1/add wraps it in `item`.
+async function savedArticle(response, backendKind) {
+  try {
+    const data = await response.json();
+    const id = backendKind === 'standalone' ? data?.id : data?.item?.item_id;
+    if (!id) return null;
+    return { id: Number(id), title: data.title || data.item?.title || data.item?.resolved_title || '' };
+  } catch {
+    return null;
+  }
 }
 
 // Sends one article and reports the result as a notification.
 async function saveToMerlin(article) {
   const result = await postArticle(article);
   if (result.silent) return;
-  await notify(result.ok ? 'success' : 'error', result.message);
+  await notify(result.ok && !result.reminderFailed ? 'success' : 'error', result.message);
 }
 
 // ─── Notifications ────────────────────────────────────────────────────────────

@@ -165,6 +165,8 @@ test('options: login response with a poll endpoint on another origin is rejected
 test('options: logged in shows only the red log out button', async () => {
   const creds = await encryptedCredentials({ nextcloudUrl: 'https://cloud.example.com', username: 'u', appPassword: 'p', backendKind: 'nextcloud' });
   const page = await openPage('options.html', 'en', creds);
+  // The reminder sync talks to the server; here it has no reminders API.
+  await page.route(/^https:\/\//, r => r.fulfill({ status: 404, body: '' }));
   await page.goto(fileUrl('options.html'));
   await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'cloud.example.com');
   const label = () => page.textContent('#loginFlowBtn span');
@@ -177,6 +179,38 @@ test('options: logged in shows only the red log out button', async () => {
   assert.equal(await label(), en('options_loginButtonStandalone'));
   assert.equal(await page.$eval('#nextcloudUrl', e => e.readOnly), false);
   assert.equal(await page.evaluate(async () => (await browser.storage.local.get('credEnc')).credEnc), undefined);
+  page.assertNoErrors();
+  await page.close();
+});
+
+test('save dialog: a picked quick choice is sent with the save', async () => {
+  const creds = await encryptedCredentials({ nextcloudUrl: 'https://cloud.example.com', username: 'u', appPassword: 'p', backendKind: 'nextcloud' });
+  const page = await openPage('save-dialog.html', 'de', { ...creds, _merlinPendingSave_abc: { url: 'https://example.org/a', tabId: 1, windowId: 9 } });
+  await page.route('https://cloud.example.com/**', r => r.fulfill({
+    json: r.request().url().endsWith('/api/reminders') ? { reminders: [] } : r.request().url().endsWith('/api/settings') ? {} : [],
+  }));
+  await page.goto(fileUrl('save-dialog.html') + '?id=abc');
+  await page.waitForSelector('.reminder-chip[data-key="off"][aria-checked="true"]');
+  await page.click('.reminder-chip[data-key="tomorrow"]');
+  await page.evaluate(() => { window.close = () => {}; });
+  await page.click('#saveBtn');
+  const sent = await page.evaluate(() => window.__sent);
+  assert.ok(sent.at(-1).remindAt > Date.now());
+  page.assertNoErrors();
+});
+
+test('reminder window: shows the article and sends the chosen action', async () => {
+  const page = await openPage('reminder.html', 'de', {
+    _merlinReminders: { 2: { articleId: 2, title: 'Fällig jetzt', remindAt: 100 } },
+    _merlinRemindersNotified: { 2: 100 },
+  });
+  await page.goto(fileUrl('reminder.html') + '?id=2&at=100');
+  await page.waitForFunction(() => document.getElementById('title').textContent === 'Fällig jetzt');
+  assert.equal(await page.textContent('#openBtn'), de('reminders_open'));
+  await page.evaluate(() => { window.close = () => {}; });
+  await page.click('#dismissBtn');
+  assert.deepEqual(await page.evaluate(() => window.__sent.at(-1)),
+    { type: 'merlin:reminderAction', action: 'dismiss', articleId: 2, remindAt: 100 });
   page.assertNoErrors();
   await page.close();
 });

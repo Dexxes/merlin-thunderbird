@@ -41,9 +41,12 @@ $includeFiles = @(
     'background.js',
     'crypto.js',
     'common.js',
+    'reminders.js',
     'i18n.js',
     'options.html',
     'options.js',
+    'reminder.html',
+    'reminder.js',
     'save-dialog.html',
     'save-dialog.js'
 )

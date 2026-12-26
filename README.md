@@ -14,6 +14,8 @@ Merlin reading list via the context menu, optionally tagging it on the way in.
 - **Save link / save page** from the right-click context menu, with or without tags
 - **Save an email** itself as an article — from the message list (also several at once), from the context menu inside an open email, via the button in the message header, or with `Alt+Shift+M`, optionally with tags
 - Tag dialog with existing tags as a tree (nested tags) that filters while you type
+- **Reminders**: pick one in the tag dialog; they are shared with all your devices and
+  show up as notifications while Thunderbird runs
 - Works against either backend: a Nextcloud instance running the Merlin app, or a
   [`merlin-standalone-server`](https://github.com/Dexxes/merlin-standalone-server)
 - **Nextcloud Login Flow** support — connect without typing an app password by hand
