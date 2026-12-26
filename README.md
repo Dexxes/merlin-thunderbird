@@ -42,9 +42,8 @@ Install from the Thunderbird Add-ons site, or load unpacked for development:
 
 ## Setup
 
-Open the add-on's settings page, choose your backend type (Nextcloud or standalone
-server), enter the server URL, and either use **Login with Nextcloud** (Nextcloud
-backend only) or test the connection directly.
+Open the add-on's settings page, enter the server URL, and click **Log in**. The
+add-on finds out by itself whether a Nextcloud or a standalone server answers there.
 
 ## Architecture
 
@@ -54,7 +53,7 @@ backend only) or test the connection directly.
 | `background.js` | Context menu, save flow, Nextcloud Login Flow polling, notifications |
 | `common.js` | Shared helpers: credentials, URL checks, tag API, notifications |
 | `crypto.js` | AES-GCM encryption for stored credentials |
-| `options.html` / `options.js` | Settings UI: backend selection, login, connection test |
+| `options.html` / `options.js` | Settings UI: URL and login |
 | `save-dialog.html` / `save-dialog.js` | Popup dialog for entering tags before saving |
 | `i18n.js` | Localization helper |
 | `_locales/` | Translated strings (`en`, `de`), generated from [`merlin-translations`](https://github.com/Dexxes/merlin-translations) (`python3 export.py --platform webext`) — never edit by hand |

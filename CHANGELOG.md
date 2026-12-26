@@ -17,6 +17,18 @@ All notable changes to Merlin for Thunderbird are documented here. Format based 
   in the Merlin web app. The quick-choice times are set in the options. Needs
   merlin-nextcloud 1.1.4 or the matching standalone server.
 
+## [1.3.1] - 2026-12-26
+
+### Changed
+- "https://" stands fixed in front of the URL field; only the address is typed.
+  Plain http:// can no longer be entered, not even for localhost.
+- Settings: no more choice between Nextcloud and standalone server. The add-on
+  asks the server which of the two it is. An address copied from a logged-in
+  Nextcloud (e.g. `…/apps/files`) is shortened to the server URL. Needs a
+  server with `/api/capabilities`.
+- One button: "Log in" (or Enter in the URL field), and once logged in a red
+  "Log out" with the URL field read-only. "Test connection" is gone.
+
 ## [1.2.0] - 2026-11-21
 
 ### Added
