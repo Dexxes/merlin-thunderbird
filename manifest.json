@@ -49,7 +49,7 @@
 
   "browser_specific_settings": {
     "gecko": {
-      "id": "merlin-thunderbird@nextcloud",
+      "id": "merlin-thunderbird@dexxes",
       "strict_min_version": "128.0"
     }
   },
