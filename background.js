@@ -643,6 +643,15 @@ browser.menus.onClicked.addListener(async (info, tab) => {
     return;
   }
 
+  // A link is saved by URL only: report an unsupported site before the dialog.
+  if (!isPage) {
+    const domain = await unsupportedDomain(creds, url);
+    if (domain) {
+      await notify('error', t('flyout_unsupportedSite', [domain]));
+      return;
+    }
+  }
+
   await openSaveDialog({ url, tabId, isPage }, tab?.windowId, async () => {
     const html = isPage ? await captureTabHtml(tabId) : null;
     await saveToMerlin({ ...creds, url, html, tags: [] });
@@ -865,6 +874,11 @@ async function postArticle({ nextcloudUrl, username, appPassword, backendKind, u
     return { ok: false, fatal: true, message: t('flyout_httpBlocked') };
   }
 
+  if (!html) {
+    const domain = await unsupportedDomain({ nextcloudUrl, username, appPassword, backendKind }, url);
+    if (domain) return { ok: false, message: t('flyout_unsupportedSite', [domain]) };
+  }
+
   const authHeader = basicAuthHeader(username, appPassword);
   let failedTags = [];
 
@@ -882,6 +896,8 @@ async function postArticle({ nextcloudUrl, username, appPassword, backendKind, u
     if (tags && tags.length > 0) body.tags = tags;
   }
   if (html) body.html = html;
+  // Catches what the list check cannot see (e.g. short links).
+  else if (backendKind === 'standalone') body.rejectUnsupported = true;
   if (title) body.title = title;
   if (author) body.author = author;
 
@@ -911,9 +927,8 @@ async function postArticle({ nextcloudUrl, username, appPassword, backendKind, u
     return { ok: false, fatal: true, silent: cleared, message: t('flyout_authFailedRetry') };
   }
   if (!response.ok) {
-    // The Nextcloud backend rejects known unscrapable domains (see
-    // content-filters/$unsupported.xml there) synchronously. merlin-server
-    // may not know this error shape (yet) — then the generic branch applies.
+    // The server rejects known unscrapable domains (see
+    // content-filters/$unsupported.xml in merlin-nextcloud) synchronously.
     let payload = null;
     try { payload = await response.clone().json(); } catch { /* no JSON body */ }
     if (payload && payload.error === 'unsupported_site' && payload.domain) {
