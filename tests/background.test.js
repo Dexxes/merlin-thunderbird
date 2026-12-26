@@ -1,6 +1,6 @@
 'use strict';
 
-// Runs crypto.js, common.js and background.js in a Node VM with a fake
+// Runs crypto.js, common.js, reminders.js and background.js in a Node VM with a fake
 // Thunderbird WebExtension API and checks the save, mail and login flows.
 
 const { test, beforeEach } = require('node:test');
@@ -31,6 +31,7 @@ function loadBackground({ mails = {} } = {}) {
   const ev = {
     clicked: listener(), shown: listener(), msg: listener(), installed: listener(),
     startup: listener(), alarm: listener(), removed: listener(), action: listener(), command: listener(),
+    noteClicked: listener(),
   };
   env.ev = ev;
   const header = id => mails[id].header;
@@ -60,7 +61,10 @@ function loadBackground({ mails = {} } = {}) {
       update: (id, props) => { env.menuUpdates[id] = props; },
       onClicked: ev.clicked, onShown: ev.shown,
     },
-    notifications: { create: async (o) => { env.notes.push([o.title, o.message]); } },
+    notifications: {
+      create: async (a, b) => { const o = b ?? a; env.notes.push([o.title, o.message]); },
+      clear: async () => {}, onClicked: ev.noteClicked,
+    },
     permissions: { contains: async () => true },
     scripting: { executeScript: async () => [{ result: '<html>page</html>' }] },
     windows: {
@@ -70,7 +74,10 @@ function loadBackground({ mails = {} } = {}) {
       getLastFocused: async () => ({}), onRemoved: ev.removed,
     },
     tabs: { remove: async () => {}, query: async () => [{ id: 3, type: 'mail' }] },
-    alarms: { create: (n) => env.alarms.push(n), clear: async () => {}, onAlarm: ev.alarm },
+    alarms: {
+      create: (n) => env.alarms.push(n), get: async () => undefined,
+      getAll: async () => env.alarms.map(name => ({ name })), clear: async () => {}, onAlarm: ev.alarm,
+    },
     messages: {
       get: async id => header(id),
       getFull: async id => mails[id].full,
@@ -91,7 +98,7 @@ function loadBackground({ mails = {} } = {}) {
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
-  for (const f of ['crypto.js', 'common.js', 'background.js']) {
+  for (const f of ['crypto.js', 'common.js', 'reminders.js', 'background.js']) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   }
   env.run = code => vm.runInContext(code, ctx);
@@ -235,7 +242,7 @@ test('page with tags: dialog is centered and the entry holds no credentials', as
   };
   await env.ev.clicked.fire({ menuItemId: 'merlin-save-page-with-tags' }, { id: 4, type: 'content', url: 'https://ex.org/p', windowId: 3 });
   const win = env.windows.at(-1);
-  assert.deepEqual([win.width, win.height, win.left, win.top], [460, 640, 730, 220]);
+  assert.deepEqual([win.width, win.height, win.left, win.top], [460, 740, 730, 170]);
   const key = Object.keys(env.store).find(k => k.startsWith('_merlinPendingSave_'));
   assert.deepEqual(env.store[key], { url: 'https://ex.org/p', tabId: 4, isPage: true, windowId: 77 });
 
@@ -280,4 +287,29 @@ test('migration removes the legacy plain-text pending save', async () => {
   env.store._merlinPendingSave = { appPassword: 'x' };
   await env.ev.installed.fire({});
   assert.ok(!('_merlinPendingSave' in env.store));
+});
+
+test('a reminder picked in the dialog is stored for every saved email', async () => {
+  env.fetchImpl = async (u) => {
+    if (String(u).endsWith('/api/v1/add')) return new Response(JSON.stringify({ item: { item_id: '42' } }), { status: 201 });
+    return new Response('{}');
+  };
+  const remindAt = Date.now() + 3_600_000;
+  await env.run(`saveMails({ nextcloudUrl: 'https://cloud.example.com', username: 'u', appPassword: 'p',
+    backendKind: 'nextcloud' }, [{ id: 1, subject: 'Hello' }, { id: 2, subject: 'Second' }], [], ${remindAt})`);
+  const puts = env.fetches.filter(([, o]) => o?.method === 'PUT');
+  assert.equal(puts.length, 2);
+  assert.equal(puts[0][0], 'https://cloud.example.com/index.php/apps/merlin/api/articles/42/reminder');
+  assert.deepEqual(JSON.parse(puts[0][1].body), { remindAt: Math.floor(remindAt / 1000) });
+  assert.ok(env.alarms.includes('merlin-reminder:42'));
+  assert.match(env.lastNote()[1], new RegExp(msg('flyout_mailsSaved', ['2'])));
+});
+
+test('the article stays saved when only the reminder fails', async () => {
+  env.fetchImpl = async (u, o) => o?.method === 'PUT'
+    ? new Response('', { status: 500 })
+    : new Response(JSON.stringify({ item: { item_id: '42' } }), { status: 201 });
+  await env.run(`saveToMerlin({ nextcloudUrl: 'https://cloud.example.com', username: 'u', appPassword: 'p',
+    backendKind: 'nextcloud', url: 'https://ex.org/a', remindAt: ${Date.now() + 3_600_000} })`);
+  assert.equal(env.lastNote()[1], msg('reminders_saveFailed'));
 });

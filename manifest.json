@@ -24,7 +24,7 @@
   },
 
   "background": {
-    "scripts": ["crypto.js", "common.js", "background.js"]
+    "scripts": ["crypto.js", "common.js", "reminders.js", "background.js"]
   },
 
   "message_display_action": {

@@ -143,7 +143,11 @@ test('options: connection test only uses the stored URL', async () => {
   const creds = await encryptedCredentials({ nextcloudUrl: 'https://cloud.example.com', username: 'u', appPassword: 'p', backendKind: 'nextcloud' });
   const page = await openPage('options.html', 'en', creds);
   const requests = [];
-  await page.route(/^https:\/\//, r => { requests.push(r.request().url()); r.fulfill({ json: {} }); });
+  await page.route(/^https:\/\//, r => {
+    // The reminder sync also talks to the server; it is not what this test is about.
+    if (!/\/api\/(reminders|settings)$/.test(r.request().url())) requests.push(r.request().url());
+    r.fulfill({ json: {} });
+  });
   await page.goto(fileUrl('options.html'));
   await page.waitForFunction(() => document.getElementById('nextcloudUrl').value === 'https://cloud.example.com');
 
@@ -158,4 +162,20 @@ test('options: connection test only uses the stored URL', async () => {
   assert.equal(requests.length, 1);
   page.assertNoErrors();
   await page.close();
+});
+
+test('save dialog: a picked quick choice is sent with the save', async () => {
+  const creds = await encryptedCredentials({ nextcloudUrl: 'https://cloud.example.com', username: 'u', appPassword: 'p', backendKind: 'nextcloud' });
+  const page = await openPage('save-dialog.html', 'de', { ...creds, _merlinPendingSave_abc: { url: 'https://example.org/a', tabId: 1, windowId: 9 } });
+  await page.route('https://cloud.example.com/**', r => r.fulfill({
+    json: r.request().url().endsWith('/api/reminders') ? { reminders: [] } : r.request().url().endsWith('/api/settings') ? {} : [],
+  }));
+  await page.goto(fileUrl('save-dialog.html') + '?id=abc');
+  await page.waitForSelector('.reminder-chip[data-key="off"][aria-checked="true"]');
+  await page.click('.reminder-chip[data-key="tomorrow"]');
+  await page.evaluate(() => { window.close = () => {}; });
+  await page.click('#saveBtn');
+  const sent = await page.evaluate(() => window.__sent);
+  assert.ok(sent.at(-1).remindAt > Date.now());
+  page.assertNoErrors();
 });
