@@ -5,7 +5,7 @@
 const $ = id => document.getElementById(id);
 
 // t, getCredentials, clearCredentials, originPatternFor, sameOrigin,
-// serverBase, basicAuthHeader and isAllowedServerUrl come from common.js.
+// serverBase, isAllowedServerUrl and detectBackend come from common.js.
 
 // ─── Server URL field ─────────────────────────────────────────────────────────
 
@@ -102,45 +102,37 @@ function showStatus(message, type /* 'success' | 'error' | 'info' */, durationMs
 // ─── Nextcloud Login Flow v2 ──────────────────────────────────────────────────
 //
 // The options page handles:
-//   1. POST {nextcloudUrl}/index.php/login/v2  →  { login, poll: { token, endpoint } }
+//   1. Ask the server which kind it is (detectBackend), then POST its Login Flow
+//      v2 URL  →  { login, poll: { token, endpoint } }
 //   2. Open the `login` URL in a new tab
 //   3. Hand off polling to the background script (so it survives tab switches /
 //      popup close in Thunderbird)
 //   4. React to the result written to storage by the background script
 //
-// The button doubles as a cancel button while a flow is in progress.
+// The one button logs in, cancels a running login and, once logged in, logs out.
 
 let _lfActive = false;  // UI-only guard (background tracks the real state)
+let _loggedIn = false;
 
-function selectedBackendKind() {
-  return document.querySelector('input[name="backendKind"]:checked')?.value || 'nextcloud';
+function updateAccountButton() {
+  const button = $('loginFlowBtn');
+  button.classList.toggle('btn-logout', _loggedIn && !_lfActive);
+  button.querySelector('span').textContent = t(
+    _lfActive ? 'options_cancelLogin'
+      : _loggedIn ? 'options_logoutButtonShort'
+      : 'options_loginButtonStandalone');
+  // Another server means logging out first.
+  $('nextcloudUrl').readOnly = _loggedIn;
 }
 
-// "Login with Nextcloud" only makes sense for the Nextcloud backend — the
-// standalone server has no Nextcloud account behind it, so it gets a neutral label.
-function loginButtonLabel() {
-  return backendText('options_loginButton', 'options_loginButtonStandalone');
-}
-
-// Several hints name the "Login with Nextcloud" button; the standalone
-// backend has its own wording with the neutral "Log in" button.
-function backendText(nextcloudKey, standaloneKey) {
-  return t(selectedBackendKind() === 'standalone' ? standaloneKey : nextcloudKey);
-}
-
-function setLoginButtonText(text) {
-  $('loginFlowBtn').querySelector('span').textContent = text;
-}
-
-function updateLoginButtonLabel() {
-  if (_lfActive) return; // don't clobber the "Cancel login…" label mid-flow
-  setLoginButtonText(loginButtonLabel());
-}
-
-// Marks a login flow as running (button becomes "Cancel login…") or as idle.
 function setLoginFlowActive(active) {
   _lfActive = active;
-  setLoginButtonText(active ? t('options_cancelLogin') : loginButtonLabel());
+  updateAccountButton();
+}
+
+function setLoggedIn(loggedIn) {
+  _loggedIn = loggedIn;
+  updateAccountButton();
 }
 
 function _lfReset() {
@@ -158,7 +150,7 @@ async function startLoginFlow() {
   // Toggle: clicking the button again cancels an in-progress flow
   if (_lfActive) { cancelLoginFlow(); return; }
 
-  const url = readServerUrl();
+  let url = readServerUrl();
   if (!url) {
     showStatus(t('options_enterUrlFirst'), 'error');
     $('nextcloudUrl').focus();
@@ -173,10 +165,8 @@ async function startLoginFlow() {
     return;
   }
 
-  const backendKind = selectedBackendKind();
-
   setLoginFlowActive(true);
-  showStatus(backendText('options_connecting', 'options_connectingShort'), 'info', 0);
+  showStatus(t('options_connectingShort'), 'info', 0);
 
   // ── Step 0: request access to this specific server only ────────────────────
   if (!(await ensureHostPermission(url))) {
@@ -185,7 +175,27 @@ async function startLoginFlow() {
     return;
   }
 
-  // ── Step 1: initiate ────────────────────────────────────────────────────────
+  // ── Step 1: detect the server type ──────────────────────────────────────────
+  let detected;
+  try {
+    detected = await detectBackend(url);
+  } catch (e) {
+    if (!_lfActive) return;
+    _lfReset();
+    showStatus(t('options_cannotReach', [e.message]), 'error');
+    return;
+  }
+  if (!_lfActive) return;
+  if (!detected) {
+    _lfReset();
+    showStatus(t('options_noMerlinServer'), 'error');
+    return;
+  }
+  const { backendKind } = detected;
+  url = detected.url;
+  $('nextcloudUrl').value = url;
+
+  // ── Step 2: initiate ────────────────────────────────────────────────────────
   // merlin-server mirrors Nextcloud's Login Flow v2 JSON exactly (see
   // merlin-server/src/Controller/LoginFlowController.php) — only the start
   // URL differs, polling and parsing stay the same.
@@ -219,7 +229,7 @@ async function startLoginFlow() {
     return;
   }
 
-  // ── Step 2: open login tab ───────────────────────────────────────────────────
+  // ── Step 3: open login tab ───────────────────────────────────────────────────
   let loginTabId = null;
   try {
     const tab = await browser.tabs.create({ url: loginUrl });
@@ -231,7 +241,7 @@ async function startLoginFlow() {
   }
   showStatus(t('options_completeLogin'), 'info', 0);
 
-  // ── Step 3: hand polling off to the background script ─────────────────────
+  // ── Step 4: hand polling off to the background script ─────────────────────
   try {
     await browser.runtime.sendMessage({
       type:         'merlin:startLoginPoll',
@@ -247,7 +257,7 @@ async function startLoginFlow() {
   }
 }
 
-// ── Step 4: react to background result ────────────────────────────────────────
+// ── Step 5: react to background result ────────────────────────────────────────
 
 browser.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes._merlinLoginFlowResult) return;
@@ -273,8 +283,7 @@ browser.storage.onChanged.addListener((changes, area) => {
     prefillUrlField(result.serverUrl);
     showStatus(t('options_loggedInAs', [result.loginName]), 'success', 0);
     showCloseButton();
-    updateLogoutButton(true);
-    updateTestButton(true);
+    setLoggedIn(true);
   }
 });
 
@@ -283,41 +292,19 @@ browser.storage.onChanged.addListener((changes, area) => {
 // Removes the stored credentials and resets the UI to "not connected". The
 // URL stays in the field; only the credentials are deleted.
 
-function updateLogoutButton(connected) {
-  const btn = $('logoutBtn');
-  if (!btn) return;
-  btn.disabled = !connected;
-  btn.style.display = connected ? 'inline-flex' : 'none';
-}
-
-// "Test connection" makes no sense without stored credentials (the click
-// would fail right away with "Please log in first."), so the button stays
-// disabled until a login succeeded.
-function updateTestButton(connected) {
-  const btn = $('testBtn');
-  if (!btn) return;
-  btn.disabled = !connected;
-}
-
 async function logout() {
   await clearCredentials();
-  updateLogoutButton(false);
-  updateTestButton(false);
-  showStatus(t('options_disconnected'), 'info');
+  setLoggedIn(false);
+  showStatus(t('options_loggedOutWelcomeStandalone'), 'info', 0);
 }
 
 // ─── Load saved settings ──────────────────────────────────────────────────────
 
 async function loadSettings() {
-  const { nextcloudUrl, username, appPassword, backendKind } = await getCredentials();
+  const { nextcloudUrl, username, appPassword } = await getCredentials();
 
   prefillUrlField(nextcloudUrl);
-  const radio = document.querySelector(`input[name="backendKind"][value="${backendKind === 'standalone' ? 'standalone' : 'nextcloud'}"]`);
-  if (radio) radio.checked = true;
-  updateLoginButtonLabel();
-  const connected = Boolean(nextcloudUrl && username && appPassword);
-  updateLogoutButton(connected);
-  updateTestButton(connected);
+  setLoggedIn(Boolean(nextcloudUrl && username && appPassword));
 
   // Restore in-progress UI state if the background is still polling
   const { _merlinLoginFlow } = await browser.storage.local.get('_merlinLoginFlow');
@@ -332,86 +319,7 @@ async function loadSettings() {
 
   // Show welcome hint when no URL is stored yet
   if (!nextcloudUrl) {
-    showStatus(backendText('options_welcome', 'options_welcomeStandalone'), 'info', 0);
-  }
-}
-
-// Keeps a visible welcome hint in line with the selected backend, since it
-// names that backend's login button.
-function refreshWelcomeText() {
-  const current = $('statusText').textContent;
-  if (current === t('options_welcome') || current === t('options_welcomeStandalone')) {
-    $('statusText').textContent = backendText('options_welcome', 'options_welcomeStandalone');
-  }
-}
-
-// ─── Test connection ──────────────────────────────────────────────────────────
-
-async function testConnection() {
-  // Test exactly what the add-on will use: the stored URL, backend and
-  // credentials (they come from the login flow). The app password must never
-  // go to a URL that was only typed into the field afterwards.
-  const { nextcloudUrl: url, username, appPassword, backendKind } = await getCredentials();
-
-  if (!url || !username || !appPassword) {
-    showStatus(t('options_loginFirst'), 'error');
-    return;
-  }
-
-  if (readServerUrl() !== url || selectedBackendKind() !== (backendKind === 'standalone' ? 'standalone' : 'nextcloud')) {
-    showStatus(t('options_urlChangedLoginAgain'), 'error');
-    return;
-  }
-
-  if (!isAllowedServerUrl(url)) {
-    showStatus(t('options_httpBlocked'), 'error');
-    return;
-  }
-
-  const btn = $('testBtn');
-  btn.disabled = true;
-  btn.querySelector('span').textContent = t('options_testing');
-  showStatus(t('options_connectingShort'), 'info', 0);
-
-  try {
-    // merlin-server has no Pocket-style /api/v1/get — a light authenticated
-    // GET is used instead (same simplification as iOS'
-    // MerlinAPI.testConnection() and Android's SettingsViewModel.testConnection()).
-    const authHeader = basicAuthHeader(username, appPassword);
-    const resp = backendKind === 'standalone'
-      ? await fetch(`${url}/api/articles/counts`, {
-          method:  'GET',
-          headers: { 'Authorization': authHeader },
-          signal:  AbortSignal.timeout(10_000),
-        })
-      : await fetch(`${url}/index.php/apps/merlin/api/v1/get`, {
-          method:  'POST',
-          headers: {
-            'Authorization': authHeader,
-            'Content-Type':  'application/json',
-          },
-          body:   JSON.stringify({ state: 'all', count: 1 }),
-          signal: AbortSignal.timeout(10_000),
-        });
-
-    if (resp.ok) {
-      showStatus(t('options_testSuccess'), 'success');
-    } else if (resp.status === 401) {
-      showStatus(backendText('options_testAuthFailed', 'options_testAuthFailedStandalone'), 'error');
-    } else if (resp.status === 404) {
-      showStatus(t('options_testNotFound'), 'error');
-    } else {
-      showStatus(t('options_testServerError', [String(resp.status)]), 'error');
-    }
-  } catch (e) {
-    if (e.name === 'TimeoutError') {
-      showStatus(t('options_testTimeout'), 'error');
-    } else {
-      showStatus(t('options_testFailed', [e.message]), 'error');
-    }
-  } finally {
-    btn.disabled = false;
-    btn.querySelector('span').textContent = t('options_testButton');
+    showStatus(t('options_welcomeStandalone'), 'info', 0);
   }
 }
 
@@ -420,16 +328,11 @@ async function testConnection() {
 document.addEventListener('DOMContentLoaded', () => {
   loadSettings();
 
-  $('loginFlowBtn').addEventListener('click', startLoginFlow);
-  $('testBtn').addEventListener('click', testConnection);
-  $('logoutBtn').addEventListener('click', logout);
+  $('loginFlowBtn').addEventListener('click', () => (_loggedIn && !_lfActive ? logout() : startLoginFlow()));
   $('nextcloudUrl').addEventListener('input', onUrlInput);
   $('nextcloudUrl').addEventListener('focus', onUrlFocus);
-
-  document.querySelectorAll('input[name="backendKind"]').forEach(radio => {
-    radio.addEventListener('change', () => {
-      updateLoginButtonLabel();
-      refreshWelcomeText();
-    });
+  // Enter logs in. Nothing happens while logged in or during a login.
+  $('nextcloudUrl').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !_lfActive && !_loggedIn) startLoginFlow();
   });
 });

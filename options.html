@@ -102,6 +102,9 @@
       background: #006fab;
       box-shadow: 0 2px 8px rgba(0, 130, 201, 0.3);
     }
+    .btn-login.btn-logout { background: #c62828; }
+    .btn-login.btn-logout:hover { background: #a61f1f; box-shadow: 0 2px 8px rgba(198, 40, 40, 0.3); }
+    .field input[readonly] { color: #777; }
     .btn-login img {
       width: 20px;
       height: 20px;
@@ -135,21 +138,6 @@
       white-space: nowrap;
     }
     .btn:disabled { opacity: 0.55; cursor: default; }
-    .btn-primary {
-      background: #0082c9;
-      color: #fff;
-      flex: 1;
-      justify-content: center;
-    }
-    .btn-primary:not(:disabled):hover {
-      background: #006fab;
-      box-shadow: 0 2px 8px rgba(0, 130, 201, 0.3);
-    }
-    .btn-secondary {
-      background: #eef0f3;
-      color: #444;
-    }
-    .btn-secondary:not(:disabled):hover { background: #e0e3e8; }
 
     /* Status message */
     .status {
@@ -196,30 +184,6 @@
     }
     .btn-close-tab:hover { background: #1b4520; }
 
-    /* Backend type selector */
-    .backend-toggle {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 22px;
-    }
-    .backend-toggle label {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 9px 10px;
-      font-size: 13px;
-      font-weight: 600;
-      color: #444;
-      background: #f8f9fa;
-      border: 1.5px solid #dde1e7;
-      border-radius: 9px;
-      cursor: pointer;
-    }
-    .backend-toggle input { width: auto; margin: 0; }
-    .backend-toggle input:checked + span { color: #0082c9; }
-
     /* Source code link */
     .source-link {
       display: block;
@@ -241,20 +205,8 @@
       <img src="icons/icon-128.png" alt="Merlin icon">
       <div class="header-text">
         <h1>Merlin</h1>
-        <p data-i18n="options_headerSubtitle">Nextcloud Add-on Settings</p>
+        <p data-i18n="options_headerSubtitle">Add-on Settings</p>
       </div>
-    </div>
-
-    <!-- Backend type -->
-    <div class="backend-toggle">
-      <label>
-        <input type="radio" name="backendKind" id="backendKindNextcloud" value="nextcloud" checked>
-        <span data-i18n="options_backendNextcloud">Nextcloud</span>
-      </label>
-      <label>
-        <input type="radio" name="backendKind" id="backendKindStandalone" value="standalone">
-        <span data-i18n="options_backendStandalone">Standalone server</span>
-      </label>
     </div>
 
     <!-- Server URL -->
@@ -270,23 +222,11 @@
       <p class="hint" data-i18n="options_urlHint">The base URL of your Merlin instance - either a Nextcloud or a standalone server</p>
     </div>
 
-    <!-- Nextcloud Login Flow -->
+    <!-- Login Flow v2 -->
     <button class="btn btn-login" id="loginFlowBtn" type="button">
       <img src="icons/icon-32.png" alt="">
-      <span data-i18n="options_loginButton">Login with Nextcloud</span>
+      <span data-i18n="options_loginButtonStandalone">Log in</span>
     </button>
-
-    <div class="divider"></div>
-
-    <!-- Action buttons -->
-    <div class="actions">
-      <button class="btn btn-primary" id="testBtn" type="button" disabled>
-        <span data-i18n="options_testButton">Test connection</span>
-      </button>
-      <button class="btn btn-secondary" id="logoutBtn" type="button" style="display:none;">
-        <span data-i18n="options_logoutButton">Disconnect</span>
-      </button>
-    </div>
 
     <!-- Status message -->
     <div id="status" class="status" role="alert" aria-live="polite">
