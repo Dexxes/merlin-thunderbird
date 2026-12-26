@@ -7,6 +7,9 @@ All notable changes to Merlin for Thunderbird are documented here. Format based 
 ## [Unreleased]
 
 ### Added
+- Reminders have "Open" and "Dismiss" in a small window that opens with the notification. "Dismiss", like opening the article,
+  removes the reminder for all devices. A reminder disappears one hour after its
+  time. Needs the matching merlin-nextcloud or standalone server.
 - Reminders: the "save with tags/reminder" dialog has a "Remind me" row (this
   evening, tomorrow, weekend, next week, own date and time), for links, pages and
   emails. Reminders from all devices are read from the server every few minutes

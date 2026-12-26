@@ -501,6 +501,9 @@
   "reminders_custom": {
     "message": "Pick date & time"
   },
+  "reminders_dismiss": {
+    "message": "Dismiss"
+  },
   "reminders_label": {
     "message": "Remind me"
   },
@@ -508,10 +511,13 @@
     "message": "Next week"
   },
   "reminders_notificationMessage": {
-    "message": "Your saved article is waiting for you."
+    "message": "You asked me to remind you of this:"
   },
   "reminders_off": {
     "message": "Off"
+  },
+  "reminders_open": {
+    "message": "Open"
   },
   "reminders_saveFailed": {
     "message": "The article is saved, but the reminder could not be set."

@@ -179,3 +179,19 @@ test('save dialog: a picked quick choice is sent with the save', async () => {
   assert.ok(sent.at(-1).remindAt > Date.now());
   page.assertNoErrors();
 });
+
+test('reminder window: shows the article and sends the chosen action', async () => {
+  const page = await openPage('reminder.html', 'de', {
+    _merlinReminders: { 2: { articleId: 2, title: 'Fällig jetzt', remindAt: 100 } },
+    _merlinRemindersNotified: { 2: 100 },
+  });
+  await page.goto(fileUrl('reminder.html') + '?id=2&at=100');
+  await page.waitForFunction(() => document.getElementById('title').textContent === 'Fällig jetzt');
+  assert.equal(await page.textContent('#openBtn'), de('reminders_open'));
+  await page.evaluate(() => { window.close = () => {}; });
+  await page.click('#dismissBtn');
+  assert.deepEqual(await page.evaluate(() => window.__sent.at(-1)),
+    { type: 'merlin:reminderAction', action: 'dismiss', articleId: 2, remindAt: 100 });
+  page.assertNoErrors();
+  await page.close();
+});
