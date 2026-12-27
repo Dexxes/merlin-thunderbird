@@ -4,6 +4,12 @@ All notable changes to Merlin for Thunderbird are documented here. Format based 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning based on
 [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Page HTML has no size limit any more. If a web server or proxy refuses the
+  request (HTTP 413), the page is saved by URL only and the message says so.
+
 ## [1.3.1] - 2026-12-26
 
 ### Added
