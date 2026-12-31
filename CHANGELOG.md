@@ -4,6 +4,13 @@ All notable changes to Merlin for Thunderbird are documented here. Format based 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning based on
 [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- A link to a site Merlin cannot read is reported right away and not sent to
+  the server. Saving an open page still works, because its content is sent
+  along. Needs the matching merlin-nextcloud or standalone server.
+
 ## [1.3.1] - 2026-12-26
 
 ### Added
