@@ -1,6 +1,6 @@
 'use strict';
 
-// Runs crypto.js, common.js, reminders.js and background.js in a Node VM with a fake
+// Runs crypto.js, common.js, stats.js, reminders.js and background.js in a Node VM with a fake
 // Thunderbird WebExtension API and checks the save, mail and login flows.
 
 const { test, beforeEach } = require('node:test');
@@ -98,14 +98,19 @@ function loadBackground({ mails = {} } = {}) {
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
-  for (const f of ['crypto.js', 'common.js', 'reminders.js', 'background.js']) {
+  for (const f of ['crypto.js', 'common.js', 'stats.js', 'reminders.js', 'background.js']) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   }
   env.run = code => vm.runInContext(code, ctx);
   env.login = (fields = {}) => env.run(`setCredentials(${JSON.stringify({
     nextcloudUrl: 'https://cloud.example.com', username: 'u', appPassword: 'p', backendKind: 'nextcloud', ...fields,
   })})`);
-  env.lastBody = () => JSON.parse(env.fetches.at(-1)[1].body);
+  // The reading-statistics context carries a timestamp; check the client and leave it out.
+  env.lastBody = () => {
+    const { context, ...body } = JSON.parse(env.fetches.at(-1)[1].body);
+    if (context) assert.equal(context.client, 'thunderbird');
+    return body;
+  };
   env.lastNote = () => env.notes.at(-1);
   return env;
 }

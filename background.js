@@ -882,6 +882,7 @@ async function postArticle({ nextcloudUrl, username, appPassword, backendKind, u
     if (tags && tags.length > 0) body.tags = tags;
   }
   if (html) body.html = html;
+  body.context = statsContext();
   if (title) body.title = title;
   if (author) body.author = author;
 
@@ -923,6 +924,7 @@ async function postArticle({ nextcloudUrl, username, appPassword, backendKind, u
   }
 
   await resetAuthFailures();
+  const saved = response.clone();
 
   const result = { ok: true, message: savedMessage(kind, tags, failedTags) };
   if (remindAt) {
@@ -936,6 +938,8 @@ async function postArticle({ nextcloudUrl, username, appPassword, backendKind, u
       result.reminderFailed = true;
     }
   }
+  // Nicht abwarten: die Rückmeldung soll nicht auf GPS warten.
+  reportSaveLocation({ nextcloudUrl, authHeader, backendKind }, saved);
   return result;
 }
 
