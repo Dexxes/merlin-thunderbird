@@ -4,6 +4,12 @@ All notable changes to Merlin for Thunderbird are documented here. Format based 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning based on
 [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Saves count in the reading statistics of the server (browser and time). Optional, off by
+  default: record the place when saving (options page).
+
 ## [1.3.1] - 2026-12-26
 
 ### Added

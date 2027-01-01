@@ -15,6 +15,9 @@
     "messagesRead",
     "alarms"
   ],
+  "optional_permissions": [
+    "geolocation"
+  ],
   "optional_host_permissions": [
     "<all_urls>"
   ],
@@ -24,7 +27,7 @@
   },
 
   "background": {
-    "scripts": ["crypto.js", "common.js", "reminders.js", "background.js"]
+    "scripts": ["crypto.js", "common.js", "stats.js", "reminders.js", "background.js"]
   },
 
   "message_display_action": {
